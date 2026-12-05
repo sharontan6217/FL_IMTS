@@ -1,8 +1,8 @@
 import numpy as np
 import pandas as pd
 import model
-from model import Config_ablation_gru, brnn
-from model.Config_ablation_gru import fl_config
+from model import Config, brnn
+from model.Config import fl_config
 import utils
 from utils.utils import critical_sample_size,critical_intensity_estimate,critical_sample_size,sample_complexity_lower_bound
 import torch

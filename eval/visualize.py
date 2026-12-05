@@ -23,7 +23,7 @@ import random
 import time
 import matplotlib.pyplot as plt
 from model import federated_learning_nn
-from model.Config_ablation_gru import brnn_config,fl_config
+from model.Config import brnn_config,fl_config
 import gc
 
 config = fl_config()

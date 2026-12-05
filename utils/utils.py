@@ -20,7 +20,7 @@ import tensorflow as tf
 
 import model
 from model import Config, brnn
-from model.Config_ablation_gru import brnn_config,fl_config
+from model.Config import brnn_config,fl_config
 from model.brnn import neuralNetwork
 import math
 import matplotlib.pyplot as plt
@@ -31,7 +31,7 @@ import gc
 import sys, asyncio
 #import model
 #from model import Config, brnn
-#from model.Config_ablation_gru import brnn_config,fl_config
+#from model.Config import brnn_config,fl_config
 #from model.brnn import neuralNetwork
 #config = fl_config()
 

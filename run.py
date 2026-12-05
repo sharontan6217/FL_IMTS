@@ -9,7 +9,7 @@ from experiments.data import activity_dataLoad_pt,activity_dataLoad,physionet_da
 import model
 from model import brnn,brnn_centralized
 from model.brnn import neuralNetwork
-from model.Config_ablation_gru import fl_config
+from model.Config import fl_config
 from model import federated_learning_nn
 import eval
 from eval import evaluation, visualize

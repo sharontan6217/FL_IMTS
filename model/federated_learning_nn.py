@@ -11,7 +11,7 @@ from sklearn.model_selection import train_test_split
 #from tensorflow_privacy.privacy.analysis import compute_dp_sgd_privacy_lib
 import model
 from model import Config, brnn
-from model.Config_ablation_gru import brnn_config,fl_config
+from model.Config import brnn_config,fl_config
 from model.brnn import neuralNetwork
 import utils
 from utils import utils

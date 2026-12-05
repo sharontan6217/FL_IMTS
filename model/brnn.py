@@ -35,11 +35,11 @@ import random
 import operator
 import gc
 import model
-from model import Config_ablation_gru 
+from model import Config 
 import utils
 from utils import utils
 
-model_config = Config_ablation_gru.brnn_config()
+model_config = Config.brnn_config()
 
 # init data
 

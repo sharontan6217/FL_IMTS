@@ -1,7 +1,7 @@
 import pandas as pd
 import numpy as np
 import model
-from model.Config_ablation_gru import fl_config
+from model.Config import fl_config
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 import torch
 from torch import load

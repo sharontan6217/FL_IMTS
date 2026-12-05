@@ -35,10 +35,10 @@ import random
 import operator
 import gc
 
-from model import Config_ablation_gru
+from model import Config
 
-model_config = Config_ablation_gru.brnn_config()
-config = Config_ablation_gru.fl_config()
+model_config = Config.brnn_config()
+config = Config.fl_config()
 # init data
 
 #scaler = StandardScaler()

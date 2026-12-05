@@ -14,14 +14,14 @@ import utils
 from utils.utils import fl_convertion,reverse_normalization,reverse_standardation,localWindowLength
 import tensorflow as tf
 import model
-from model import Config_ablation_gru, brnn
-from model.Config_ablation_gru import brnn_config,fl_config
+from model import Config, brnn
+from model.Config import brnn_config,fl_config
 import matplotlib.pyplot as plt
 import random
 import torch
 from model import federated_learning_nn
 import gc
-from model.Config_ablation_gru import fl_config
+from model.Config import fl_config
 
 config = fl_config()
 #scaler = StandardScaler()
@@ -193,7 +193,7 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
                                 
                             #print(df_predict)
                             missing[i][j]=df_predict.values[-1][j]
-                            
+                            '''
                             
                             for iteration in range(5):  # Run 5 iterations
                                 pseudo_x_ = missing[:i-1]
@@ -236,7 +236,7 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
                                 f.close()
                             
                             missing[i][j] = imputed_value[np.argmin(diff)]
-                            
+                            '''
                         print(i,missing[i][j])
             del model_impute  
         
