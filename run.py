@@ -10,8 +10,7 @@ import model
 from model import brnn,brnn_centralized
 from model.brnn import neuralNetwork
 from model.Config_ablation_gru import fl_config
-import framework
-from framework import federated_learning_nn
+from model import federated_learning_nn
 import eval
 from eval import evaluation, visualize
 import train
@@ -25,7 +24,7 @@ import datetime
 import random
 import time
 import matplotlib.pyplot as plt
-from framework import federated_learning_nn
+from model import federated_learning_nn
 import gc
 print('eagerly status is {}'.format(tf.executing_eagerly()))
 #tf.compat.v1.enable_eager_execution()
@@ -33,11 +32,11 @@ print('eagerly status is {}'.format(tf.executing_eagerly()))
 
 def get_parser():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--data_dir',type=str,default='./data/climate/cleaned_df.csv', help = 'directory of the original data.' )
-    parser.add_argument('--graph_dir',type=str,default='./graph//climate/GRU/medium dataset(2000-1000)/', help = 'directory of graphs' )
-    parser.add_argument('--output_dir',type=str,default='./output/climate/GRU/medium dataset(2000-1000)/', help = 'directory of outputs')
-    parser.add_argument('--log_dir',type=str,default='./log/climate/GRU/medium dataset(2000-1000)/', help = 'directory of the transaction logs.' )
-    parser.add_argument('--save_dir',type=str,default='./train/climate/GRU/medium dataset(2000-1000)/', help = 'directory of the weights.' )
+    parser.add_argument('--data_dir',type=str,default='./data/kdd_2018/Beijing_historical_meo_grid.csv', help = 'directory of the original data.' )
+    parser.add_argument('--graph_dir',type=str,default='./graph/bj_airquality/GRU/no_local_impute/long dataset(5000-1000)/', help = 'directory of graphs' )
+    parser.add_argument('--output_dir',type=str,default='./output/bj_airquality/GRU/no_local_impute/long dataset(5000-1000)/', help = 'directory of outputs')
+    parser.add_argument('--log_dir',type=str,default='./log/bj_airquality/GRU/no_local_impute/long dataset(5000-1000)/', help = 'directory of the transaction logs.' )
+    parser.add_argument('--save_dir',type=str,default='./train/bj_airquality/GRU/no_local_impute/long dataset(5000-1000)_new/', help = 'directory of the weights.' )
     opt = parser.parse_args()
     return opt
 
@@ -63,12 +62,12 @@ if __name__=='__main__':
     graph_dir = opt.graph_dir
     log_dir =opt.log_dir
     output_dir =opt.output_dir
-    #train_data_dir=data_dir+'X_train.csv'
-    #test_data_dir=data_dir+'X_test.csv'
+    train_data_dir=data_dir+'X_train.csv'
+    test_data_dir=data_dir+'X_test.csv'
     save_dir = opt.save_dir
-
+    orig,cols_orig = airquality_dataLoad(data_dir)
     #orig,cols_orig = uci_dataLoad(train_data_dir,test_data_dir)
-    orig,cols_orig = climate_dataLoad_samples(data_dir)
+    #orig,cols_orig = climate_dataLoad_samples(data_dir)
     #orig,cols_orig = eeg_dataLoad(data_dir)
     #orig,cols_orig = test_dataLoad(data_dir)
     #orig,cols_orig = finance_dataLoad(data_dir)
@@ -77,6 +76,7 @@ if __name__=='__main__':
     #orig,cols_orig = physionet_dataLoad(data_dir)
     #orig,cols_orig = activity_dataLoad(data_dir)
     #orig,cols_orig = activity_dataLoad_pt(data_dir)
+    #orig,cols_orig = ecg_dataLoad(data_dir)
     print(len(orig))
 
     
@@ -97,11 +97,13 @@ if __name__=='__main__':
     
     y_predict, y_actual = predict.FL_train_nn(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSequence,start,trainSize,testSize,predictSize,opt)
     #-----------------------Predict in a time window: e.g.: predict 30 days or 100 days based on Day_0 data----------------------
-    #y_predict, y_actual = predict.FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSequence,start,trainSize,testSize,opt)
-    #-----------------------Using Centralized BiRNN to predict with daily refreshed data, e.g.: predict 30 or 100 days consecutively based on Day_t-1 data----------------------
+    #y_predict, y_actual = predict.FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,cols_orig,timeSequence,start,trainSize,testSize,predictSize,opt)
+    #-----------------------Using Centralized BiRNN to predict in a time window----------------------
     #y_sample = y_test.append(y_actual)
 
-    #y_predict, y_actual = brnn_centralized.neuralNetwork.train(x_train,y_train,x_test,y_test,x_sample,y_actual)
+    #y_predict, y_actual = brnn_centralized.neuralNetwork.train(x_train,y_train,x_test,y_test,y_actual)
+    #-----------------------Using ARIMA to predict  with daily refreshed data, e.g.: predict 30 or 100 days consecutively based on Day_t-1 data----------------------
+    #y_predict, y_actual = predict.arima(x_impute,x_train,y_train,x_test,y_test,y_actual)
     y_predict_fl = utils.fl_convertion(y_predict).reshape(-1,1)
     y_actual_fl = utils.fl_convertion(y_actual).reshape(-1,1)
     print('original data is: ')
@@ -114,7 +116,7 @@ if __name__=='__main__':
     fig = eval.visualize.visualize(y_actual_fl,y_predict_fl,timeSequence,start,predictSize,cols_orig,opt)   
     df_result = eval.visualize.output(y_actual_fl,y_predict_fl,timeSequence,start,opt)   
     #df_result = output(y_actual_fl,y_predict_fl)
-    fig = eval.visualize.visualize_bound(timeSequence,start,opt)
+    fig = eval.visualize.visualize_bound(x)
 
     end_time = datetime.datetime.now()
     print("start time is {}, and end time is {}".format(str(start_time),str(end_time)))

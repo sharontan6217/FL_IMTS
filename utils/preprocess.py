@@ -4,7 +4,7 @@ import model
 from model import Config_ablation_gru, brnn
 from model.Config_ablation_gru import fl_config
 import utils
-from utils.optimization import critical_sample_size,critical_intensity_estimate,critical_sample_size,sample_complexity_lower_bound
+from utils.utils import critical_sample_size,critical_intensity_estimate,critical_sample_size,sample_complexity_lower_bound
 import torch
 import train
 from train import impute
@@ -36,7 +36,6 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
             f.write('Approximate critical intensity where variance begins to diverge: {} \n'.format(str(critical_threshold)))
             f.close()
     mask, estimate,event  = critical_intensity_estimate.data_mask(orig_mask,0.25)
-    print('masked data is: ',mask)
 
     #mask = datamask(orig)
     #mask=orig
@@ -72,14 +71,14 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
         sampleSize=minimum_samples
     print(sampleSize)
     with open ('optimized_parameters.log', 'a') as f:
-        f.write('Minimum sample size of {} and {}: {} \n'.format(str(sampleSize),str(minimum_samples),str(data_dir)))
+        f.write('Critical Sample Size is {}, Minimum sample size of {} and {}: {} \n'.format(str(critical_sampleSize),str(sampleSize),str(minimum_samples),str(data_dir)))
         f.close()
 
     trainSize = int(sampleSize)
-    testSize = int(sampleSize*0.25)
+    testSize = int(sampleSize*0.2)
     predictSize = int(max(testSize*0.1,10))
 
-    print(sampleSize,trainSize,testSize,predictSize)
+    print("datasets' sizes are: ",sampleSize,trainSize,testSize,predictSize)
 
 
 
@@ -98,7 +97,7 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
     #x = x.reset_index()
     #y = y.reset_index()
     y_orig.to_csv('orig.csv')
-
+    
     '''
     if  device != torch.device("cpu"):
         x = torch.tensor(x.values).to(device).float()
@@ -106,7 +105,8 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
     
     #print(len(total))
 
-    
+    x = x.drop('TIMEGAP',axis=1).replace(na_replacement,0)
+    y = y.drop('TIMEGAP',axis=1).replace(na_replacement,0)
     #x_impute = impute.impute(x,na_replacement)
     #y_impute = impute.impute(y,na_replacement)
     x_impute = x
@@ -118,7 +118,7 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
     x_test = np.array(x_impute[trainSize:trainSize+testSize]).astype(np.float32)
     y_test = np.array(y_impute[trainSize:trainSize+testSize]).astype(np.float32)
     x_sample = np.array(x[trainSize:trainSize+testSize+predictSize]).astype(np.float32)
-    y_actual = np.array(y[trainSize+testSize:trainSize+testSize+predictSize]).astype(np.float32)
+    y_actual = np.array(y_orig[trainSize+testSize:trainSize+testSize+predictSize]).astype(np.float32)
     x= np.array(x)
     y= np.array(y)
     '''
@@ -131,7 +131,7 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
     #print(len(x_total))
     #print(len(y_total))
 
-
+    
     
     print(len(x),len(y),len(x_train),len(y_train),len(x_test),len(y_test),len(y_actual))
     #print(x_train,y_train,x_test,y_test,y_actual)
@@ -141,34 +141,3 @@ def dataSplit(orig,timeSequence,opt,cols_orig,na_replacement):
     #x_train,x_test,y_train,y_test = train_test_split(x_,y_,test_size=0.2,shuffle=True)
 
     return  x,y,x_impute,x_train,y_train,x_test,y_test,y_actual,start, trainSize,testSize,predictSize,sampleSize
-def datamask(data):
-    count = 0
-    data = data.reset_index()
-    '''
-    y_mask = np.random.rand(len(data))  < 0.05
-    for i in range(len(data)):
-        if y_mask[i] == True:
-            data.loc[i:i+5,:] =  np.nan
-        i+=1
-    '''
-    for col in data.columns:
-        y_mask = np.random.rand(len(data))  < 0.25
-        print(y_mask)
-        for i in range(len(data)):
-            if y_mask[i] == True:
-
-                data.loc[i,col] = np.nan
-                '''
-                if col == 'SNOW':
-                    data.loc[i,'SNWD'] =  np.nan
-                elif col == 'SNWD':
-                    data.loc[i,'SNOW'] =  np.nan
-                '''
-                count +=1
-
-            i+=1
-    
-    data = data.drop(('index'),axis=1)
-    print(data)
-    return data
-

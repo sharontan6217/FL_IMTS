@@ -14,10 +14,10 @@ import sklearn.preprocessing
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.metrics import mean_squared_error
 from tensorflow import keras
-import tensorflow_addons as tfa
-from tensorflow_addons.layers import SpectralNormalization
+#import tensorflow_addons as tfa
+#from tensorflow_addons.layers import SpectralNormalization
 #from keras.models import Sequential
-#from keras.layers import Dense,  GRU, Bidirectional, Activation, LSTM
+#from keras.layers import Dense,  GRU, Bidirectional, Activation, LSTM, SimpleRNN
 #from keras.layers import GlobalAveragePooling1D, BatchNormalization, TimeDistributed
 #from keras.callbacks import EarlyStopping, ModelCheckpoint
 #from keras.regularizers import L1L2
@@ -57,11 +57,16 @@ class neuralNetwork():
 
         model = tf.keras.models.Sequential()
         reg = keras.regularizers.L1L2(l1=model_config.l1, l2=model_config.l2)
+        
+        
+        
         model.add(tf.keras.layers.Bidirectional(tf.keras.layers.GRU(units=gru_units,dropout=drop_out,activation=model_config.activation,recurrent_activation=model_config.recurrent_activation,recurrent_regularizer=reg,
                                    return_sequences=True),
                                    input_shape=input_shape,
                                    merge_mode="concat"))
+        
         '''
+        
         model.add(tf.keras.layers.BatchNormalization())
         model.add(tf.keras.layers.TimeDistributed(tf.keras.layers.Dense(dense_units,activation=model_config.recurrent_activation)))
         model.add(tf.keras.layers.BatchNormalization())
@@ -72,6 +77,11 @@ class neuralNetwork():
                                    merge_mode="concat")) 
 
         model.add(tf.keras.layers.BatchNormalization())
+        ---------------------------abligation analysis----------------------------------
+        model.add(tf.keras.layers.Bidirectional(tf.keras.layers.SimpleRNN(units=gru_units,dropout=drop_out,activation=model_config.activation,return_sequences=True),
+                                   input_shape=input_shape,
+                                   merge_mode="concat"))
+        --------------------------------------------------------------------------------
         '''
         model.add(tf.keras.layers.Dense(units=1))
         #model.add(Activation('softmax'))

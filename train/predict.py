@@ -9,11 +9,15 @@ from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.metrics import auc,f1_score,accuracy_score,mean_absolute_error,mean_squared_error
 from sklearn.metrics import confusion_matrix, accuracy_score, roc_auc_score,roc_curve, precision_recall_curve,auc, f1_score,silhouette_score,normalized_mutual_info_score, adjusted_rand_score
 from sklearn.model_selection import train_test_split 
-from sklearn.model_selection import train_test_split
+import scipy
+from scipy import special
+#import tensorflow_privacy
+#from tensorflow_privacy.privacy.privacy_tests.membership_inference_attack import membership_inference_attack as mia
+#from tensorflow_privacy.privacy.privacy_tests.membership_inference_attack.data_structures import AttackInputData, AttackType
 import utils
 from utils.utils import fl_convertion,reverse_normalization,reverse_standardation
 import model
-from model import brnn
+from model import brnn,tsa
 from model.brnn import neuralNetwork
 import tensorflow as tf
 import math
@@ -23,13 +27,13 @@ import random
 import time
 import matplotlib.pyplot as plt
 from model.Config_ablation_gru import brnn_config,fl_config
-from framework import federated_learning_nn
+from model import federated_learning_nn
 import gc
 
 
 
-#scaler = MinMaxScaler()
-scaler = StandardScaler()
+scaler = MinMaxScaler()
+#scaler = StandardScaler()
 
 
 
@@ -73,6 +77,8 @@ def FL_train_nn(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSe
         f.write(str(x_test))
         f.write('-----------------y_test is-------------\n')
         f.write(str(y_test))
+        f.write('-----------------y_actual is-------------\n')
+        f.write(str(y_actual))
         f.close()
     graph_dir = opt.graph_dir
     brnn_graph_dir=graph_dir+'accuracy/predict/'
@@ -83,7 +89,7 @@ def FL_train_nn(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSe
         model_predict = tf.keras.models.load_model(predict_model_dir)
     else:
         client_datasets,test_datasets=federated_learning_nn.dataProcess_predict(x_train,y_train,x_test,y_test)
-        state,metrics,loss,mae= federated_learning_nn.train(client_datasets)
+        state,metrics,loss,mae= federated_learning_nn.train(client_datasets,opt)
         model_predict,test_metrics=federated_learning_nn.eval(test_datasets,state)
         model_predict.save(opt.save_dir+'train.keras')
         fig = federated_learning_nn.fl_visualize(loss,mae,timeSequence,start,brnn_graph_dir)
@@ -176,10 +182,14 @@ def FL_train_nn(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSe
     #y_predict = scaler.fit_transform(y_predict)    
     print('start is: ',start)
 
+    config = fl_config()
+
+    if config.privacy==True:
+        attack_summary = privacyReport(x_train,x_test,y_train,y_test, model_predict,timeSequence,start,opt)
     return y_predict, y_actual
 
 
-def FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,x_impute,cols_orig,timeSequence,start,trainSize,testSize,opt):
+def FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,cols_orig,timeSequence,start,trainSize,testSize,predictSize,opt):
     
 
     gc.collect()
@@ -225,10 +235,11 @@ def FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,x_impute,cols
     brnn_graph_dir=graph_dir+'accuracy/'
     if os.path.exists(brnn_graph_dir)==False:
         os.makedirs(brnn_graph_dir)
-    client_datasets,test_datasets=federated_learning_nn.dataProcess(x_train,y_train,x_test,y_test)
-    state,metrics,loss,gradients = federated_learning_nn.train(client_datasets)
-    model_predict,test_metrics=federated_learning_nn.eval(test_datasets,state,metrics)
-    fig = federated_learning_nn.fl_visualize(loss,gradients,timeSequence,start,brnn_graph_dir)
+    client_datasets,test_datasets=federated_learning_nn.dataProcess_predict(x_train,y_train,x_test,y_test)
+    state,metrics,loss,mae= federated_learning_nn.train(client_datasets)
+    model_predict,test_metrics=federated_learning_nn.eval(test_datasets,state)
+    model_predict.save(opt.save_dir+'train.keras')
+    fig = federated_learning_nn.fl_visualize(loss,mae,timeSequence,start,brnn_graph_dir)
     x_test_fl = fl_convertion(x_test)
     x_actual1 = x_total_impute[trainSize:trainSize+testSize]
     
@@ -313,4 +324,98 @@ def FL_train_predict_window(x_train,y_train,x_test,y_test,y_actual,x_impute,cols
     
     print('start is: ',start)
 
+    return y_predict, y_actual
+
+
+def privacyReport(x_train,x_test,y_train,y_test, predict_model,timeSequence,start,opt):
+    x_train_fl = fl_convertion(x_train)
+    x_test_fl = fl_convertion(x_test)
+    logits_train = predict_model.predict(x_train_fl)
+    logits_test = predict_model.predict(x_test_fl)
+    probs_train = special.softmax(x_train,axis=1)
+    probs_test = special.softmax(x_test,axis=1)
+    y_train=fl_convertion(y_train)
+    y_test=fl_convertion(y_test)
+    print(y_train.shape)
+    print(y_test.shape)
+    #loss_train = tf.keras.losses.MeanSquaredError(y_train,logits_train)
+    #loss_test = tf.keras.losses.MeanSquaredError(y_test,logits_test)
+    loss_train=(y_train.reshape(-1,)-logits_train.reshape(-1,))**2
+
+    print(loss_train.shape)
+    loss_test = (y_test.reshape(-1,)-logits_test.reshape(-1,))**2
+
+
+    attack_input = AttackInputData(
+        logits_train=logits_train,
+        logits_test=logits_test,
+        loss_train=loss_train,
+        loss_test=loss_test,
+    )
+    attack_result = mia.run_attacks(
+        attack_input=attack_input,
+        attack_types=[
+            AttackType.THRESHOLD_ATTACK,
+            AttackType.LOGISTIC_REGRESSION
+        ]
+    )
+    attack_summary = attack_result.summary(by_slices=True)
+    print(attack_summary)
+    log_dir = opt.log_dir
+    log_name = timeSequence+'_'+str(start)+'_'+'attack_summary.log'
+    with open (log_dir+log_name,'a') as f:
+        f.write(str(attack_summary))
+        f.close()
+    return attack_summary
+
+def arima(x_impute,x_train,y_train,x_test,y_test,y_actual):
+    print(x_train.shape)
+    NUM_CLIENTS = x_train.shape[1]
+    x_total = np.concatenate((x_train,x_test),axis=0)
+    scaler_x = scaler.fit(x_total)
+    x_train=scaler_x.transform(x_train)
+    x_test=scaler_x.transform(x_test)
+    x_total = scaler_x.transform(x_total)
+
+
+    #x_impute = scaler_x.transform(x_impute)
+    #y_actual=scaler.transform(y_actual)
+    y_total = np.concatenate([y_train,y_test],axis=0)
+    scaler_y=scaler.fit(y_total)
+    y_train = scaler_y.transform(y_train)
+    y_test=scaler_y.transform(y_test)
+    y_actual = scaler_y.transform(y_actual)
+    print(len(x_train),len(y_train),len(x_test),len(y_test),len(y_actual),len(x_impute))
+
+    trainSize = len(y_train)*NUM_CLIENTS
+    testSize = len(y_test)*NUM_CLIENTS
+    predictSize = len(y_actual)*NUM_CLIENTS
+    #x_actual1 = x_impute[trainSize:trainSize+testSize]
+    
+    x_test = fl_convertion(x_test).reshape(-1,1)
+    x_impute = fl_convertion(x_impute).reshape(-1,1)
+    y_predict=[]
+    for j in range(predictSize):
+        if j==0:
+            x_predict, model_name = tsa.arima(x_test)
+            #x_predict, model_name = tsa.ar(x_test)
+            #x_predict, model_name = tsa.uecm(x_train,y_train,x_test)
+            #x_predict, model_name = tsa.ardl(x_test)
+        else:
+            x_predict, model_name = tsa.arima(x_actual) 
+            #x_predict, model_name = tsa.ar(x_actual) 
+            #x_predict, model_name = tsa.uecm(x_train,y_train,x_actual) 
+            #x_predict, model_name = tsa.ardl(x_actual) 
+        x_new=x_predict.reshape(-1,1)
+        x_actual1 = x_impute[trainSize+j:trainSize+testSize+j]
+        x_actual1 = scaler.fit_transform(x_actual1)
+        x_actual = np.append(x_actual1,x_new,axis=0)
+        y_predict.append(x_new)
+        j=j+1
+    y_predict = np.array(y_predict).reshape(-1,1)
+    print('original data is: ')
+    print(y_actual)
+    print('prediction is: ')
+    print(y_predict)
+    del x_new
     return y_predict, y_actual

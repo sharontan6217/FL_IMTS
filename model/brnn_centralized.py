@@ -14,7 +14,7 @@ import sklearn.preprocessing
 from sklearn.preprocessing import StandardScaler, MinMaxScaler
 from sklearn.metrics import mean_squared_error
 import utils
-from utils.optimization import birnn_stability, compute_gradient,compute_critical_rounds
+from utils.utils import birnn_stability, compute_gradient,compute_critical_rounds
 from tensorflow import keras
 from tensorflow.keras.models import Sequential, Model
 from tensorflow.keras.layers import Dense,  GRU, Bidirectional
@@ -128,8 +128,8 @@ class neuralNetwork():
         y_ = np.asarray(y_).reshape(-1,1)
 
         return x_,y_
-    def train(x_train,y_train,x_test,y_test,x_sample,y_actual):
-
+    def train(x_train,y_train,x_test,y_test,y_actual):
+        x_sample = np.concatenate((x_train,x_test),axis=0)
         gc.collect()
         #data load
         print("#data load:")
@@ -143,7 +143,7 @@ class neuralNetwork():
         x_train_,y_train_ = neuralNetwork.create_tf_dataset_for_client(x_train,y_train)
         x_test_,y_test_ = neuralNetwork.create_tf_dataset_for_client(x_test,y_test)
         dataset = tf.convert_to_tensor(x_train)
-
+        NUM_ROUNDS = 500
         print(x_train_)
         print(x_train_.shape,y_train_.shape)
         print(x_test_)
@@ -155,7 +155,7 @@ class neuralNetwork():
             with open ('optimized_parameters.log','a') as f:
                 f.write('optimized communication rounds of {} are required.\n'.format(str(critical_communication_rounds)))
                 f.close()   
-        NUM_ROUNDS = critical_communication_rounds
+            NUM_ROUNDS = min(critical_communication_rounds,800)
 
         dimensions_train = x_train.shape[0]
 
@@ -175,38 +175,38 @@ class neuralNetwork():
         trainSize = len(x_train)*NUM_CLIENTS
         SampleSize = len(x_sample)*NUM_CLIENTS
         TestSize = len(x_test)*NUM_CLIENTS
-        PredictSize = SampleSize-TestSize
+        PredictSize = len(y_actual)*NUM_CLIENTS
         x_sample_ = fl_convertion(x_sample).astype(np.float32)    
         sample=pd.DataFrame(data=x_sample)
         sample.to_csv('sample.csv')
-        x_actual = x_sample_ [:TestSize]
+        x_actual1 = x_sample_.reshape(-1,1)
 
-        df_actual=pd.DataFrame(data=x_actual)
+        df_actual=pd.DataFrame(data=x_actual1)
         df_actual.to_csv('actual.csv')     
         
         
-        print(trainSize,SampleSize,TestSize,PredictSize,len(x_actual))
+        print(trainSize,SampleSize,TestSize,PredictSize,len(x_actual1))
 
         
         for j in range(PredictSize):
-            if len(x_actual) == TestSize:
+            if j == 0:
                 y_predict = testPredict
                 print(y_predict)
                 #model,history_callback=neuralNetwork.myBiRNN(x_train=x_train_,y_train=y_train_,x_test=x_test_,y_test=y_test_,NUM_CLIENTS=NUM_CLIENTS)
             else:
                 #model,history_callback=neuralNetwork.myBiRNN(x_train=x_train_,y_train=y_train_,x_test=y_actual1,y_test=y_predict,NUM_CLIENTS=NUM_CLIENTS)
-                x_actual = x_sample_[:TestSize+j]
-                y_predict = model.predict(x_actual1)
+                #x_actual = x_sample_[:TestSize+j]
+                y_predict = model.predict(x_actual)
             x_new=[y_predict[-1]]
             
-            x_actual=np.append(x_actual,x_new,axis=0)
-            x_actual1=x_actual[j:TestSize+j]
-            x_actual1=np.reshape(x_actual1,(len(x_actual1),1,1))
+            x_actual=np.append(x_actual1,x_new,axis=0)
+            #x_actual1=x_actual[j:TestSize+j]
+            x_actual=np.reshape(x_actual,(len(x_actual),1,1))
             #x_actual1=scaler.transform(x_actual)
             #print(len(x_actual1))
             
 
-            y_predict=model.predict(x_actual1)
+            #y_predict=model.predict(x_actual1)
             j=j+1
         #y_actual = np.where(np.isnan(y_actual),-1,y_actual)
         y_predict = y_predict[-PredictSize:]

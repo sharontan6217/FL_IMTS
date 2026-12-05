@@ -20,7 +20,7 @@ import datetime
 import random
 import time
 import matplotlib.pyplot as plt
-from framework import federated_learning_nn
+from model import federated_learning_nn
 import gc
 
 

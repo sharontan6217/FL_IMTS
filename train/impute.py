@@ -11,7 +11,7 @@ from sklearn.metrics import confusion_matrix, accuracy_score, roc_auc_score,roc_
 from sklearn.model_selection import train_test_split 
 from sklearn.model_selection import train_test_split
 import utils
-from utils.utils import fl_convertion,reverse_normalization,reverse_standardation
+from utils.utils import fl_convertion,reverse_normalization,reverse_standardation,localWindowLength
 import tensorflow as tf
 import model
 from model import Config_ablation_gru, brnn
@@ -19,9 +19,11 @@ from model.Config_ablation_gru import brnn_config,fl_config
 import matplotlib.pyplot as plt
 import random
 import torch
-from framework import federated_learning_nn
+from model import federated_learning_nn
 import gc
+from model.Config_ablation_gru import fl_config
 
+config = fl_config()
 #scaler = StandardScaler()
 scaler = MinMaxScaler()
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -35,24 +37,31 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
     x = x.drop(['TIMEGAP'],axis=1)
     y = y.drop(['TIMEGAP'],axis=1)
     df_imts = df_imts.drop(['TIMEGAP'],axis=1)
+    if 'index' in y.columns:
+        y = y.drop(('index'),axis=1)
+    if 'index' in df_imts.columns:
+        df_imts = df_imts.drop(('index'),axis=1)
     #cols_orig = df_imts.columns
     graph_dir = opt.graph_dir
     save_dir = opt.save_dir
     data_category = opt.data_dir.split('/')[2]
-    data_dir = './data/'+data_category+'/GRU/medium dataset(2000-1000)/'
+    data_dir = './data/'+data_category+'/GRU/no_local_impute/long dataset(5000-1000)_new/'
+    local_window_length = 7
     print(data_dir)
     if os.path.exists(data_dir)==False:
         os.makedirs(data_dir)
-
-
-
+    if config.check_local_window_length==True:
+        local_window_length = localWindowLength.localWindowLength(x,y,1.5,timeSequence,opt)
+    with open ('optimized_parameters.log','a') as f:
+        f.write('local_window_length is: {}.\n'.format(str(local_window_length)))
+        f.close()      
     impute_dir = data_dir+data_category+'_'+'impute.csv'
     print(impute_dir)
     if os.path.exists(impute_dir)==True:
         missing_std = pd.read_csv(impute_dir)
     else:
 
-        x_estimate = impute(x,na_replacement)
+        x_estimate = impute(x,na_replacement,local_window_length)
         estimate = np.array(x_estimate)
         #estimate = x_estimate
         print(x)
@@ -60,6 +69,7 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
         #df_imts_ = df_imts.replace(na_replacement,np.nan).dropna()
         #imputed = np.nan
         x.to_csv(data_dir+data_category+'_'+'orig_before.csv')
+        
         df_imts_ = df_imts.replace(na_replacement,np.nan).dropna()
         print('length of imts after dropna: ', len(df_imts_))
         print(df_imts_)
@@ -103,8 +113,9 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
                 non_null_mask = missing_y[col].notna()
                 missing_y.loc[non_null_mask,col]=scaler.fit_transform(missing_y.loc[non_null_mask,col].values.reshape(-1,1)).flatten()
 
-
-
+            print(df_imts_.columns)
+            print(x_)
+            print(x_estimate)
             x_ = scaler.fit_transform(np.array(x_))
             estimate = scaler.transform(x_estimate)
             x_train_ = x_[:trainSize_real]
@@ -144,9 +155,9 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
                 model_impute = tf.keras.models.load_model(impute_model_dir)
             else:
                 client_datasets,test_datasets=federated_learning_nn.dataProcess_impute(x_train_,y_train_,x_test_,y_test_,timegaps_x_train,timegaps_y_train)
-                state,metrics,loss,mae = federated_learning_nn.train(client_datasets)
+                state,metrics,loss,mae = federated_learning_nn.train(client_datasets,opt)
                 model_impute,test_metrics=federated_learning_nn.eval(test_datasets,state)
-                #model_impute.save(save_dir+'impute.keras')
+                model_impute.save(save_dir+'impute.keras')
                 fig1 = federated_learning_nn.fl_visualize(loss,mae,timeSequence,start,brnn_graph_dir)
             print(len(estimate),len(missing))
             missing = np.array(missing)
@@ -182,7 +193,7 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
                                 
                             #print(df_predict)
                             missing[i][j]=df_predict.values[-1][j]
-
+                            
                             
                             for iteration in range(5):  # Run 5 iterations
                                 pseudo_x_ = missing[:i-1]
@@ -239,17 +250,19 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
         #missing_std = reverse_normalization(x, missing,cols_orig)        
         #missing_std = reverse_standardation(x, missing,cols_orig)
         #missing_std = missing
+        
         #missing_std = estimate
         print(missing_std)
         df_impute = pd.DataFrame(data=missing_std)
         df_impute.to_csv(impute_dir,index=False)
-        
+    
     #missing_std = estimate
     x_train = missing_std[:trainSize].astype(np.float32)
     y_train = missing_std[1:trainSize+1].astype(np.float32)
     x_test = missing_std[trainSize:trainSize+testSize].astype(np.float32)
     y_test = missing_std[trainSize+1:trainSize+testSize+1].astype(np.float32)
-
+    
+    
     print(len(x_train),len(y_train),len(x_test),len(y_test))
     x_impute = missing_std
     print(x_impute)
@@ -258,30 +271,36 @@ def brnn_impute(x,y,df_imts,start,trainSize,testSize,timeSequence,opt,cols_orig,
 
     return x_train,y_train,x_test,y_test,x_impute
 
-def impute(df,na_replacement):
+def impute(df,na_replacement,local_window_length):
+    print('local_window length is: {}'.format(local_window_length))
+    
     if 'index' in df.columns:
         df = df.drop(('index'),axis=1)
     df = df.reset_index()
     for col in df.columns:
+        if ('time' in col.lower() or 'date' in col.lower())==True:
+            df = df.drop(col,axis=1)
         for i in range(len(df)):
             try:
                 if i==0:
-                    estimate_matrix = [item for item in df.loc[i:,col] if item!=na_replacement ][:7]
+                    estimate_matrix = [item for item in df.loc[i:,col] if item!=na_replacement ][:local_window_length]
                     df.loc[i,col]  =np.mean(estimate_matrix)   
                 else:  
                     if df.loc[i,col]==na_replacement:
+                        half_length = int(local_window_length/2)
                         if df.loc[i-1,col]!=na_replacement and df.loc[i+1,col]!=na_replacement:
-                            matrix_before =  [item for item in df.loc[:i-1,col] if item !=na_replacement ][-3:]
-                            matrix_after =  [item for item in df.loc[i+1:,col] if item !=na_replacement ][:3]
+                            matrix_before =  [item for item in df.loc[:i-1,col] if item !=na_replacement ][-half_length:]
+                            matrix_after =  [item for item in df.loc[i+1:,col] if item !=na_replacement ][:half_length]
                             df.loc[i,col] = 0.8*np.mean(matrix_before)+1.2*np.mean(matrix_after)
                         else:
-                            estimate_matrix = [item for item in df.loc[max(0,i-1):,col] if item!=na_replacement ][:7]
+                            estimate_matrix = [item for item in df.loc[max(0,i-1):,col] if item!=na_replacement ][:local_window_length]
                             df.loc[i,col]  =np.mean(estimate_matrix)     
                     else:
                         continue
             except Exception as e:
                 print(e)              
- 
+
     df = df.drop(('index'),axis=1)
+
     return df
 

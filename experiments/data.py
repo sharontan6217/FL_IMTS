@@ -27,7 +27,15 @@ def airquality_dataLoad(data_dir):
     df_orig = pd.read_csv(data_dir,header=0)    
     #df_merged = df_merged.replace('-9999',np.nan)
     #df_merged = df_merged.dropna()
-    df = df_orig.drop(['stationName','longitude','latitude','utc_time'],axis=1)
+    df = df_orig.drop(['stationName','longitude','latitude'],axis=1)
+    df['TIMESTAMP']=df['utc_time']
+    df = df.drop(('utc_time'),axis=1)
+    gaps = federated_timegap(df)
+    df = df.drop(('TIMESTAMP'),axis=1)
+    cols_orig = df.columns
+    df['TIMEGAP']=gaps
+    print(df)
+
 
     print(len(df))
     '''
@@ -48,7 +56,6 @@ def airquality_dataLoad(data_dir):
     '''
     orig = df[-poolSize:]
     print(orig)
-    cols_orig = df.columns
     print(cols_orig)
     #y_orig = data[-poolSize:]
     #x = np.array(x).reshape(-1,1)
@@ -57,11 +64,14 @@ def airquality_dataLoad(data_dir):
     return orig,cols_orig
 def mimicicu_dataLoad(data_dir):
     gc.collect()
-    global cols_orig
+    
     df_orig = pd.read_csv(data_dir,header=0)
+    df_orig = df_orig.drop_duplicates().drop(('subject_id'),axis=1).sort_values(['charttime'])
+    #print(df_orig)
     print(len(df_orig))
+        
     '''
-    df_orig = orig[110000:130000]
+    #df_orig = orig[110000:130000]
     
     item_list=[]
     for col in df_merged.columns:
@@ -71,11 +81,12 @@ def mimicicu_dataLoad(data_dir):
             item_list.append(item)
     
     
+    print(df_orig.columns)	
 
-
-    df_orig = df_orig.drop(['ROW_ID','HADM_ID','VALUE','FLAG'],axis=1)
+    df_orig = df_orig.drop(['ROW_ID', 'HADM_ID','VALUE', 'VALUEUOM', 'FLAG'],axis=1)[:5000000]
     df_filtered = df_orig[['ITEMID','VALUENUM']]
-    df_filtered = df_filtered.groupby(['ITEMID']).filter(lambda x: len(x)>50000).reset_index()
+    df_filtered = df_filtered.dropna()
+    df_filtered=df_filtered.groupby(['ITEMID']).filter(lambda x: len(x)>120000).reset_index()
     df_item = df_filtered[['ITEMID']].drop_duplicates()
     item_list = df_item['ITEMID'].values
     print(len(item_list))
@@ -88,38 +99,55 @@ def mimicicu_dataLoad(data_dir):
             df_merged = df_merged.merge(df_temp,how='outer',on=['SUBJECT_ID','CHARTTIME'],suffixes=('', '_'+str(item)))
 
     #df_merged=df_merged.replace(np.nan,-9999)
+    df_merged = df_merged.sort_values(['SUBJECT_ID','CHARTTIME'])
     df_merged.to_csv('merged.csv',chunksize=10000)  
     
     print(df_merged[:10000])
-    df_merged[2000:10000].to_csv('samples.csv')
+    df_merged[2000:50000].to_csv('samples.csv')
+
+    print(item_list)
     df=pd.DataFrame()
     for item in item_list:
         print(item)
         item = str(item)
+        #item = str(item)
         for col in df_merged.columns:
             if item in col :
                 col_name = 'VALUENUM_'+item
-                print(col_name)
+                #print(col_name)
                 #print(df_merged[['valuenum_50882']])
-                df[item]=df_merged[[col_name]]
+                df[item]=df_merged[col_name]
+    df['charttime'] = df_merged['CHARTTIME']
+    df['subject_id'] = df_merged['SUBJECT_ID']
     df.to_csv('mimic_preprocessed.csv',chunksize=10000)
     '''
-
-    start = random.randint(0,len(df_orig)-1)
-    orig = df_orig[-start-poolSize:-start]
+    
+    start = random.randint(0,len(df_orig)-poolSize-1)
+    orig = df_orig[:poolSize].reset_index().drop('index',axis=1)
     print(len(orig))
-    orig_ = orig
+    print(orig)
+    print(orig.columns)
+    print(orig['charttime'])
+    orig['TIMESTAMP']=orig['charttime']
+    for i in range(len(orig)):
+        date_candidate = orig.loc[i,'charttime'] 
+        orig.loc[i,'TIMESTAMP'] = datetime.strptime(date_candidate,'%Y-%m-%d %H:%M:%S')
+    orig = orig.drop(('charttime'),axis=1)
+    gaps = federated_timegap(orig)
+    orig_ = orig.drop(('TIMESTAMP'),axis=1)
+    print(orig_.columns)
     for col in orig_.columns:
         orig_[col]=orig[col].replace(np.nan,0).astype(float)
         if sum(orig_[col])==0:
             orig=orig.drop(col,axis=1)
-    orig = orig.reset_index()
-    orig = orig.drop(['Unnamed: 0','index'],axis=1)
-
     orig.to_csv('orig_mimic.csv')
-    
-    print(orig)
+    orig = orig.drop(('TIMESTAMP'),axis=1)
     cols_orig = orig.columns
+    orig['TIMEGAP']=gaps
+
+    print(orig)
+    
+    
     print(cols_orig)
     return orig,cols_orig 
 def ecg_dataLoad(data_dir):
@@ -153,8 +181,10 @@ def ecg_dataLoad(data_dir):
     df['Person_03'] = data_03
     df['Person_04'] = data_04 
     print(len(df))
-    orig = df[-poolSize:]
     cols_orig = df.columns
+    df['TIMEGAP'] = [i for i in range(len(df))]
+    df['TIMEGAP'] = df['TIMEGAP'].astype(float)
+    orig = df[-poolSize:]
     #y_orig = data[-poolSize:]
     #x = np.array(x).reshape(-1,1)
     #y = np.array(y).reshape(-1,1)
@@ -169,9 +199,13 @@ def uci_dataLoad(train_data_dir,test_data_dir):
     df = pd.concat((df_train,df_test),axis=0)
     print(df.columns) 
     df = df[['tBodyAcc-mean-X','tBodyAcc-mean-Y','tBodyAcc-mean-Z','tBodyAcc-std-X','tBodyAcc-std-Y','tBodyAcc-std-Z']]
-
-    orig = df[-poolSize:]
     cols_orig = df.columns
+    #df['TIMEGAP']=1
+    df['TIMEGAP'] = [i for i in range(len(df))]
+    print(df['TIMEGAP'] )
+    df['TIMEGAP'] = df['TIMEGAP'].astype(float)
+    orig = df[-poolSize:]
+
     #y_orig = data[-poolSize:]
     #x = np.array(x).reshape(-1,1)
     #y = np.array(y).reshape(-1,1)
@@ -183,7 +217,9 @@ def eeg_dataLoad(data_dir):
     print(df_orig.columns) 
     df = df_orig[['P4','Cz','F8','T7']]
     cols_orig = df.columns
-
+    #df['TIMEGAP']=1
+    df['TIMEGAP'] = [i for i in range(len(df))]
+    df['TIMEGAP'] = df['TIMEGAP'].astype(float)
     '''
     data = []
     for i in range(len(df)):
@@ -278,9 +314,21 @@ def physionet_dataLoad(data_dir):
     return orig,cols_orig
 def activity_dataLoad(data_dir):
     df_orig = pd.read_csv(data_dir,names=['sensor','code','number','time_stamp','data_1','data_2','data_3','activity_category'])
-    df= df_orig.sort_values(['time_stamp','activity_category'])[['data_1','data_2','data_3']]
+    
+    df= df_orig[df_orig['activity_category']=='lying'].sort_values(['time_stamp'])[['time_stamp','data_1','data_2','data_3']]
+    df = df.reset_index()
     print(df)
+    df['TIMESTAMP']=df['time_stamp']
+    for i in range(len(df)):
+        date_candidate = df.loc[i,'time_stamp'] 
+        df.loc[i,'TIMESTAMP'] = datetime.strptime(date_candidate,'%d.%m.%Y %H:%M:%S:%f')
+    df = df.drop(('time_stamp'),axis=1)
+    gaps = federated_timegap(df)
+
+    df = df[['data_1','data_2','data_3']]
     cols_orig = df.columns
+    df['TIMEGAP']=gaps
+    #df.to_csv('activity_orig.csv')
     orig = df[-poolSize:]
     print(orig)
     return orig,cols_orig
@@ -295,13 +343,17 @@ def activity_dataLoad_pt(data_dir):
     df_orig =  pd.DataFrame(orig,columns=['file_id','a1','b2','c3'])
     #df_orig = pd.read_csv(data_dir,header=0,na_filter=True)  
     #print(df_orig)
-    #df_orig.to_csv('physionet_orig.csv')
+    df_orig.to_csv('activity_orig.csv')
+
+    
 
     b2=[]
     df_value=pd.DataFrame()
     for i in range(len(df_orig)):
         #print(b2)
-        #file_id = df_orig['file_id'][i]
+
+        #file_id = df_orig.loc[i,'file_id']
+        #a1_array = df_orig.loc[i,'a1'].numpy()
         b2_array = df_orig.loc[i,'b2'].numpy()
         #c3_array = df_orig.loc[i,'c3'].numpy()
         
@@ -315,13 +367,17 @@ def activity_dataLoad_pt(data_dir):
             #print(count)
             if count>1:
                 b2.append(b2_item)
-        i+=1
         '''
+        for a1_item in a1_array:
+            #print(c3_item)
+            a1.append(a1_item)
+
         for c3_item in c3_array:
             #print(c3_item)
             c3.append(c3_item)
         '''
-    
+        i+=1
+
     data_category = data_dir.split('/')[2]
     data = './data/'+data_category
 
@@ -425,18 +481,20 @@ def climate_dataLoad_samples(data_dir):
         df[element] = df_sample['VALUE_'+element].astype(float)
     df = df.sort_values(['COOP_ID','YEAR','MONTH','DAY']).reset_index()
     df.to_csv('clean.csv')
-
-
-    gaps = federated_timegap(df)
-    df = df.drop(['index','COOP_ID','YEAR','MONTH','DAY','DATE'],axis=1)
-    cols_orig = df.columns
-    df['TIMEGAP']=gaps
-
-
     print(df)
-
     orig = df[-poolSize:]
+    gaps = federated_timegap(orig)
 
+
+    orig = orig.drop(['index','COOP_ID','YEAR','MONTH','DAY','DATE'],axis=1)
+    cols_orig = orig.columns
+
+
+
+
+
+
+    orig['TIMEGAP']=gaps
     #orig=df
     print(orig)
 

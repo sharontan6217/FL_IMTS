@@ -22,7 +22,7 @@ import datetime
 import random
 import time
 import matplotlib.pyplot as plt
-from framework import federated_learning_nn
+from model import federated_learning_nn
 from model.Config_ablation_gru import brnn_config,fl_config
 import gc
 
@@ -38,7 +38,7 @@ def visualize(actual,predict,timeSequence,start,predictSize,cols_orig,opt):
         else:
             predict_value=predict[predictSize*n:predictSize*(n+1)]
             actual_value=actual[predictSize*n:predictSize*(n+1)]
-        col_name = col_name.replace(' ','').replace('|','')
+        col_name = col_name.replace(' ','').replace('|','').replace('/','')
         fig_name='test_scenario_'+col_name+'_'+timeSequence+'_'+str(start)+'_brnn.png'
         fig=plt.figure()
         print(actual_value)
@@ -68,13 +68,13 @@ def visualize(actual,predict,timeSequence,start,predictSize,cols_orig,opt):
     plt.ylabel('Values')
     plt.legend(bbox_to_anchor=(0.5,1.15),fontsize='xx-small',ncol=4,loc='upper center')
     fig_name='test_scenario_all'+timeSequence+'_'+str(start)+'_brnn.png'
-    plt.savefig(fig_name)
+    plt.savefig(opt.graph_dir+fig_name)
     plt.close()  
     return fig
-def visualize_bound(timeSequence,start,opt):
+def visualize_bound(data):
     max_gaps=[i+1 for i in range(0,100)]
 
-    fig=utils.lower_bound_minimum_decay.visualize_t(max_gaps,config.decay,2000,timeSequence,start,opt.graph_dir)
+    fig=utils.lower_bound_minimum_decay.visualize_t(max_gaps,config.decay,len(data))
     return fig
 def output(actual,predict,timeSequence,start,opt):
     df_result_actual=pd.DataFrame(data=actual)
